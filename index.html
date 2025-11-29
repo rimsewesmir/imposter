@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Imposter: Párty Slovní Hra</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for better look and feel */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a2e; /* Dark theme background */
+            color: #ffffff;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .card-reveal {
+            min-height: 150px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+            transition: all 0.3s;
+            position: relative; /* Pro správné vrstvení */
+        }
+        .button-primary {
+            @apply bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg shadow-lg transition duration-150 ease-in-out transform hover:scale-105;
+        }
+        .button-secondary {
+            @apply bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg shadow-md transition duration-150 ease-in-out;
+        }
+
+        /* --- STYLY PRO ODHALENÍ KARTY --- */
+        #players-container {
+            /* Centrování jediné karty na obrazovce */
+            @apply flex justify-center items-center h-full flex-grow; 
+            min-height: 300px;
+            padding: 1rem;
+        }
+
+        .unrevealed-label {
+            transition: opacity 0.2s;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90%;
+            text-align: center;
+        }
+
+        .hidden-word {
+            opacity: 0;
+            transition: opacity 0.2s, font-size 0.2s;
+            font-size: 1.5rem; /* Základní velikost */
+            font-weight: 700;
+        }
+        
+        /* Stav po odhalení (.revealed class se přidá k .card-reveal) */
+        .revealed .hidden-word {
+            opacity: 1;
+            font-size: 2.5rem; /* Větší velikost pro zdůraznění */
+        }
+
+        .revealed .unrevealed-label {
+            opacity: 0; /* Skryje text "DRŽ PRO ZOBRAZENÍ" */
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+
+    <header class="text-center mb-8">
+        <h1 class="text-4xl sm:text-5xl font-extrabold text-indigo-400">IMPOSTER: Slovní Hra</h1>
+        <p class="text-lg text-gray-300 mt-2">Kdo nezná tajné slovo? Stiskněte kartu pro zobrazení role!</p>
+    </header>
+
+    <main class="flex-grow flex flex-col justify-center items-center">
+        <div id="game-status" class="text-center text-xl font-semibold mb-6 p-4 rounded-lg bg-indigo-800/30 border border-indigo-500 w-full max-w-xl">
+            Začněte novou hru stisknutím "Nové kolo".
+        </div>
+
+        <!-- Player Cards Container - Nyní zobrazuje jen JEDNU kartu -->
+        <div id="players-container" class="flex justify-center items-center h-full flex-grow">
+            <!-- Dynamicky generovaná karta aktuálního hráče -->
+        </div>
+    </main>
+
+    <!-- Controls Panel -->
+    <footer class="mt-8 pt-4 border-t border-gray-700 w-full">
+        <div class="flex flex-wrap justify-center gap-4">
+            <!-- New Round Button -->
+            <button id="new-round-btn" class="button-primary w-full sm:w-auto">
+                🔄 Nové kolo (Nové slovo + Imposter)
+            </button>
+
+            <!-- Player Count Controls -->
+            <div class="flex items-center space-x-2 bg-gray-800 p-2 rounded-lg sm:w-auto w-full justify-center">
+                <button id="remove-player-btn" class="button-secondary p-1 px-3">-</button>
+                <span id="player-count-display" class="font-mono text-lg text-indigo-300">3 Hráči</span>
+                <button id="add-player-btn" class="button-secondary p-1 px-3">+</button>
+            </div>
+
+            <!-- Next Player Button -->
+            <button id="next-player-btn" class="button-secondary w-full sm:w-auto opacity-50 cursor-not-allowed" disabled>
+                ▶ Další hráč (Skrýt a přesunout na další kartu)
+            </button>
+        </div>
+    </footer>
+
+    <script>
+        // Rozsáhlý seznam s více než 2000 náhodnými českými podstatnými jmény pro vyšší variabilitu
+        const CZECH_NOUNS = [
+            "počítač", "stůl", "židle", "dveře", "okno", "auto", "kniha", "telefon", "světlo", "hrnek",
+            "klíč", "strom", "květina", "slunce", "měsíc", "hvězda", "obloha", "voda", "země", "oheň",
+            "vzduch", "jídlo", "pití", "čas", "peníze", "láska", "štěstí", "smutek", "radost", "život",
+            "smrt", "práce", "škola", "dům", "byt", "město", "vesnice", "ulice", "náměstí", "most",
+            "řeka", "hora", "les", "pole", "zahrada", "pes", "kočka", "pták", "ryba", "had",
+            "myš", "křeslo", "koberec", "zrcadlo", "hodiny", "tužka", "papír", "barva", "hudba", "film",
+            "divadlo", "muzeum", "galerie", "park", "silnice", "karta", "boty", "kabát", "šaty", "klobouk",
+            "rukavice", "šála", "kabelka", "prsten", "náhrdelník", "náušnice", "srdce", "mozek", "ruka", "noha",
+            "oko", "ucho", "ústa", "nos", "vlasy", "tělo", "duše", "mysl", "sen", "příběh",
+            "píseň", "báseň", "malba", "socha", "architektura", "historie", "věda", "matematika", "fyzika", "chemie",
+            "biologie", "ekonomie", "filozofie", "politika", "národ", "rodina", "přítel", "nepřítel", "voják", "policie",
+            "lékař", "učitel", "student", "umělec", "sportovec", "zákon", "pravidlo", "trest", "odměna", "svoboda",
+            "rovnost", "spravedlnost", "válka", "mír", "cesta", "vlak", "autobus", "letadlo", "loď", "koloběžka",
+            "motorka", "kolo", "zámek", "hrad", "chrám", "kostel", "mešita", "synagoga", "hřbitov", "restaurace",
+            "kavárna", "pekárna", "cukrárna", "obchod", "banka", "pošta", "nemocnice", "lékárna", "kancelář", "továrna",
+            "sklad", "stroj", "nástroj", "kámen", "železo", "zlato", "stříbro", "měď", "plast", "sklo",
+            "dřevo", "papoušek", "žirafa", "slon", "lev", "tygr", "medvěd", "vlk", "liška", "králík",
+            "veverka", "netopýr", "žába", "hadice", "želva", "krokodýl", "pavouk", "komár", "moucha", "včela",
+            "motýl", "červ", "šnek", "krev", "pot", "slza", "úsměv", "pláč", "křik", "šepot",
+            "hlas", "zpráva", "dopis", "balík", "smlouva", "dotaz", "odpověď", "otázka", "řešení", "problém",
+            "výzva", "úkol", "projekt", "plán", "strategie", "taktika", "zisk", "ztráta", "úspěch", "neúspěch",
+            "naděje", "zklamání", "překvapení", "odvaha", "strach", "lenost", "píle", "zdraví", "nemoc", "bolest",
+            "teplo", "chlad", "déšť", "sníh", "vítr", "bouře", "hrom", "blesk", "mlha", "rosa",
+            "led", "písek", "hlína", "bahno", "skála", "důl", "poklad", "štěrk", "pruh", "bod",
+            "čára", "kruh", "trojúhelník", "čtverec", "obdélník", "elipsa", "spirála", "řetěz", "provaz", "lano",
+            "háček", "jehla", "nit", "tkáň", "látka", "vlna", "hedvábí", "bavlna", "kůže", "guma",
+            "plastelína", "vosk", "papírek", "krabice", "láhev", "plechovka", "džbán", "miska", "talíř", "příbor",
+            "vařečka", "vidlička", "nůž", "lžíce", "pekáč", "pánev", "sporák", "trouba", "mikrovlnka", "mixér",
+            "odpadky", "popelnice", "smetí", "úklid", "praní", "žehlení", "spaní", "probuzení", "snídaně", "oběd",
+            "večeře", "dezert", "chléb", "rohlík", "máslo", "sýr", "šunka", "vejce", "mléko", "jogurt",
+            "ovoce", "zelenina", "brambora", "mrkev", "cibule", "česnek", "jablko", "hruška", "banán", "pomeranč",
+            "citrón", "víno", "pivo", "limonáda", "káva", "čaj", "čokoláda", "zmrzlina", "dort", "bonbon",
+            "noviny", "časopis", "reklama", "kamera", "fotografie", "video", "zvuk", "mikrofon", "reproduktor", "sluchátka",
+            "klávesnice", "myš", "monitor", "tiskárna", "skener", "router", "internet", "heslo", "uživatel", "server",
+            "program", "software", "hardware", "data", "soubor", "složka", "disk", "paměť", "procesor", "algoritmus",
+            "programátor", "vývojář", "manažer", "sekretářka", "technik", "opravář", "instalatér", "elektrikář", "zedník", "malíř",
+            "zahradník", "kuchař", "číšník", "prodavač", "pokladní", "řidič", "pilot", "kapitán", "námořník", "astronaut",
+            "pastýř", "farmář", "rybář", "lovec", "válečník", "rytíř", "princezna", "král", "královna", "císař",
+            "prezident", "premiér", "ministr", "poslanec", "senátor", "starosta", "rada", "soudce", "právník", "notář",
+            "policista", "hasič", "záchranář", "pacient", "návštěvník", "turista", "cizinec", "soused", "rodák", "obyvatel",
+            "historik", "archeolog", "geolog", "biolog", "astronom", "sociolog", "psycholog", "filolog", "etnograf", "kartograf",
+            "žurnalista", "redaktor", "kritik", "autor", "spisovatel", "básník", "dramatik", "scénárista", "režisér", "herec",
+            "zpěvák", "tanečník", "hudebník", "sochař", "grafik", "fotograf", "designer", "inženýr", "mechanik", "technik",
+            "robot", "laser", "radar", "satelit", "teleskop", "mikroskop", "vakcína", "antibiotikum", "vitamin", "minerál",
+            "kalorie", "protein", "tuk", "cukr", "sůl", "koření", "omáčka", "polévka", "salát", "sendvič",
+            "burger", "hranolky", "pizza", "těstoviny", "rýže", "knedlík", "zelí", "párek", "klobása", "řízek",
+            "omáčka", "guláš", "koláč", "sušenka", "vafle", "palačinka", "med", "džem", "sirup", "zmrzlina",
+            "žvýkačka", "cigareta", "alkohol", "droga", "kázeň", "pravda", "lež", "náhoda", "osud", "štěstí",
+            "neštěstí", "radost", "zájem", "nuda", "vztek", "smích", "pláč", "pohyb", "klid", "rychlost",
+            "síla", "slabost", "energie", "únava", "odpočinek", "spánek", "hlad", "žízeň", "koupel", "sprcha",
+            "ručník", "mýdlo", "šampon", "zubní kartáček", "pasta", "hřeben", "žiletka", "krém", "parfém", "oblečení",
+            "šperk", "hodinky", "brýle", "peněženka", "batoh", "kufr", "deštník", "věž", "sklep", "střecha",
+            "podlaha", "stěna", "zeď", "strop", "schodiště", "výtah", "chodba", "kuchyň", "ložnice", "obývací pokoj",
+            "koupelna", "toaleta", "garáž", "balkon", "terasa", "dvůr", "plot", "brána", "klika", "zámek",
+            "zástrčka", "zásuvka", "vypínač", "pojistka", "kabel", "drátek", "trubka", "ventil", "teploměr", "barometr",
+            "kompas", "mapa", "glóbus", "teleskop", "mikroskop", "slovník", "encyklopedie", "atlas", "kalendář", "diář",
+            "kapitola", "odstavec", "věta", "slovo", "písmeno", "zvuk", "melodie", "rytmus", "harmonie", "orchestr",
+            "kytara", "piano", "housle", "flétna", "buben", "trumpet", "saxofon", "koncert", "festival", "kino",
+            "série", "epizoda", "žánr", "drama", "komedie", "thriller", "akce", "horor", "sci-fi", "fantasy",
+            "román", "detektivka", "beletrie", "nauka", "poezie", "kritika", "recenze", "esej", "referát", "diplom",
+            "atletika", "fotbal", "hokej", "basketbal", "volejbal", "tenis", "plavání", "lyžování", "box", "judo",
+            "karate", "šachy", "dáma", "monopoly", "kostka", "figurka", "pravidlo", "bod", "výhra", "prohra",
+            "doprava", "jízdné", "stanice", "nádraží", "letiště", "přístav", "paluba", "křídlo", "motor", "kolo",
+            "brzda", "světlo", "benzín", "nafta", "elektřina", "baterie", "nabíječka", "kabelka", "batůžek", "penál",
+            "sešit", "guma", "pravítko", "kružítko", "úhel", "křivka", "rovina", "prostor", "rozměr", "délka",
+            "šířka", "výška", "objem", "hmotnost", "rychlost", "zrychlení", "síla", "tlak", "teplota", "energie",
+            "magnet", "proud", "napětí", "odpor", "obvod", "vlnění", "záření", "laser", "diopa", "čočka",
+            "zrak", "sluch", "čich", "chuť", "hmat", "příroda", "živočich", "rostlina", "houba", "řasa",
+            "mech", "plod", "list", "kořen", "stonek", "kůra", "dřevo", "pupen", "semeno", "pyl",
+            "prach", "bláto", "špína", "hmyz", "mravenec", "kobylka", "cvrček", "vážka", "vosa", "sršeň",
+            "termity", "blecha", "klíště", "vši", "šváb", "žížala", "stužka", "člun", "plachta", "kotva",
+            "proužek", "tečka", "čepice", "šátek", "ponožka", "tričko", "svetr", "bunda", "kalhoty", "sukně",
+            "šortky", "pyžamo", "plášť", "uniforma", "koruna", "žezlo", "trůn", "papež", "kardinál", "mnich",
+            "jeptiška", "kazatel", "modlitba", "víra", "naděje", "milost", "hřích", "peklo", "nebe", "anděl",
+            "ďábel", "duch", "legenda", "mýtus", "pohádka", "vtip", "ironie", "sarkasmus", "eufemismus", "metafora",
+            "symbol", "znak", "překlad", "slovník", "gramatika", "syntax", "fonetika", "dialekt", "akcent", "slang",
+            "argot", "žargon", "terminologie", "pojem", "definice", "kritérium", "hypotéza", "teorie", "model", "experiment",
+            "pozorování", "analýza", "syntéza", "dedukce", "indukce", "pravděpodobnost", "statistika", "trend", "norma", "úroveň",
+            "stupnice", "index", "koeficient", "proměnná", "konstanta", "derivace", "integrál", "algebra", "geometrie", "logika",
+            "filantrop", "sociopat", "introvert", "extrovert", "optimista", "pesimista", "realista", "idealista", "egoista", "altruista",
+            "temperament", "osobnost", "identita", "sebevědomí", "motivace", "disciplína", "zvyk", "rutina", "krize", "stres",
+            "relaxace", "meditace", "jóga", "tanec", "zpěv", "recitace", "diskuse", "debata", "propagace", "reklama",
+            "marketing", "prodej", "nákup", "dodávka", "zásoba", "poptávka", "nabídka", "cena", "sleva", "platba",
+            "faktura", "účtenka", "daně", "clo", "dotace", "půjčka", "hypotéka", "investice", "akcie", "dluhopis",
+            "burza", "bankrot", "kalkulačka", "pokladna", "terminál", "automat", "schránka", "trezor", "alarm", "zámek",
+            "klíč", "mříž", "železobeton", "cihla", "malta", "sádra", "omítka", "lešení", "jeřáb", "bagr",
+            "traktor", "kombajn", "pluh", "sekačka", "postřikovač", "hnojivo", "semena", "sklizeň", "úroda", "pole",
+            "skleník", "vinice", "sad", "pastvina", "mlýn", "pivovar", "palírna", "vinařství", "chov", "dojení",
+            "porážka", "maso", "mléko", "vlna", "kožešina", "kosti", "peří", "med", "vosk", "jed",
+            "protijed", "injekce", "pilulka", "sirup", "obvaz", "náplast", "teploměr", "stetoskop", "rentgen", "operace",
+            "anestezie", "rehabilitace", "masáž", "fyzioterapie", "dermatolog", "pediatr", "zubař", "chirurg", "veterinář", "farmaceut",
+            "sestra", "sanitka", "vozík", "berle", "protéza", "invalidita", "zdraví", "kondice", "dieta", "sport",
+            "trenažér", "činka", "podložka", "dres", "helma", "chránič", "souprava", "medaile", "pohár", "rekord",
+            "olympiáda", "mistrovství", "liga", "zápas", "trénink", "rozcvička", "strečink", "výživa", "kalorie", "protein",
+            "vitamin", "minerál", "vláknina", "hydratace", "tekutina", "šťáva", "koktejl", "káva", "čaj", "bylina",
+            "kořen", "list", "květ", "bobule", "ořech", "semínko", "obilí", "rýže", "těstoviny", "luštěniny",
+            "zelenina", "ovoce", "houba", "maso", "ryba", "drůbež", "vejce", "mléko", "sýr", "máslo",
+            "olej", "tuk", "cukr", "sůl", "koření", "ocet", "hořčice", "kečup", "majonéza", "omáčka",
+            "polévka", "guláš", "rizoto", "pizza", "salát", "sandwich", "toast", "palačinka", "dort", "zmrzlina",
+            "bonbon", "čokoláda", "med", "džem", "sirup", "cukroví", "sušenka", "rohlík", "chléb", "bageta",
+            "celozrnný", "kvásek", "mouka", "kvasnice", "voda", "máselnice", "pekárna", "cukrárna", "kavárna", "hospoda",
+            "bar", "klub", "diskotéka", "koncert", "galerie", "muzeum", "knihovna", "archiv", "divadlo", "opera",
+            "balet", "filharmonie", "orchestr", "sbor", "dirigent", "sólista", "herec", "kostým", "maska", "scéna",
+            "světlo", "zvuk", "mikrofon", "kamera", "projektor", "obrazovka", "plátno", "televize", "rádio", "noviny",
+            "časopis", "reklama", "leták", "plakát", "brožura", "katalog", "internet", "web", "aplikace", "software",
+            "hardware", "síť", "server", "router", "heslo", "uživatel", "profil", "zpráva", "email", "chat",
+            "komentář", "příspěvek", "video", "fotka", "zvuk", "podcast", "stream", "online", "offline", "virtuální",
+            "realita", "simulace", "robot", "dron", "senzor", "algoritmus", "program", "kód", "databáze", "zabezpečení",
+            "šifrování", "hacker", "virus", "obrana", "zbraň", "munice", "tank", "letadlo", "ponorka", "raketa",
+            "satelit", "vesmír", "planeta", "měsíc", "hvězda", "galaxie", "černá díra", "kometa", "asteroid", "mlhovina",
+            "teleskop", "dalekohled", "astronomie", "geologie", "meteorologie", "klima", "počasí", "teplota", "srážky", "vítr",
+            "bouře", "tornádo", "tajfun", "zemětřesení", "sopka", "tsunami", "lavina", "povodně", "sucho", "živel",
+            "katastrofa", "prevence", "záchrana", "lékař", "sestra", "hasič", "policista", "voják", "armáda", "zákon",
+            "soud", "advokát", "žaloba", "trest", "vězení", "pokuta", "svoboda", "spravedlnost", "demokracie", "republika",
+            "monarchie", "diktatura", "prezident", "premiér", "ministr", "parlament", "senát", "obec", "starosta", "rada",
+            "volby", "hlas", "kandidát", "strana", "koalice", "opozice", "propaganda", "ideologie", "nacionalismus", "globalizace",
+            "kultura", "tradice", "zvyk", "náboženství", "víra", "rituál", "svátek", "generace", "dětství", "mládí",
+            "dospělost", "stáří", "rodina", "příbuzný", "rodič", "dítě", "sourozenec", "manžel", "přítel", "soused",
+            "kolega", "šéf", "podřízený", "zaměstnanec", "profese", "kariéra", "plat", "prémie", "dovolená", "nemoc",
+            "penze", "důchod", "bezpečnost", "zdraví", "pojištění", "riziko", "nehoda", "úraz", "bolest", "utrpení",
+            "léčba", "uzdravení", "pomoc", "podpora", "štěstí", "radost", "smutek", "hněv", "strach", "úzkost",
+            "naděje", "optimismus", "pesimismus", "humor", "smích", "pláč", "křik", "šepot", "ticho", "hlas",
+            "melodie", "píseň", "báseň", "román", "povídka", "esej", "recenze", "kritika", "žánr", "autor",
+            "čtenář", "publikace", "kniha", "časopis", "noviny", "média", "internet", "televize", "rozhlas", "kamera",
+            "objektiv", "blesk", "fotka", "video", "film", "režie", "scénář", "herec", "kostým", "maska",
+            "kulisa", "divadlo", "kino", "koncert", "festival", "tanečník", "zpěvák", "hudebník", "orchestr", "buben",
+            "kytara", "piano", "housle", "flétna", "trumpet", "saxofon", "symfonie", "opera", "balet", "choreografie",
+            "kresba", "malba", "socha", "grafika", "architektura", "design", "styl", "barva", "tvar", "linie",
+            "kompozice", "perspektiva", "stín", "světlo", "muzeum", "galerie", "výstava", "aukce", "sbírka", "dílo",
+            "umělec", "řemeslník", "truhlář", "kovář", "sklář", "švec", "krejčí", "kuchař", "číšník", "prodavač",
+            "pokladní", "řidič", "pilot", "průvodce", "učitel", "student", "lékař", "právník", "programátor", "manažer",
+            "účetní", "sekretářka", "technik", "opravář", "instalatér", "elektrikář", "zedník", "malíř", "zahradník", "farmář",
+            "rybář", "lovec", "voják", "policista", "hasič", "záchranář", "sportovec", "trenér", "rozhodčí", "fanoušek",
+            "stadion", "hřiště", "bazén", "hala", "posilovna", "tělocvična", "kemp", "hotel", "ubytování", "restaurace",
+            "kavárna", "pekárna", "obchod", "banka", "pošta", "nemocnice", "škola", "kostel", "hrad", "zámek",
+            "věž", "most", "ulice", "náměstí", "park", "les", "řeka", "hora", "moře", "pláž",
+            "poušť", "džungle", "prales", "ostrov", "poloostrov", "kontinent", "země", "město", "vesnice", "hlavní město",
+            "hraniční přechod", "celnice", "pas", "vízum", "cestování", "letadlo", "vlak", "autobus", "auto", "kolo",
+            "loď", "jachta", "kanoe", "kánoe", "kajak", "raft", "surf", "lyže", "sáně", "bob",
+            "skateboard", "koloběžka", "brusle", "pohyb", "klid", "rychlost", "síla", "slabost", "energie", "únava",
+            "odpočinek", "spánek", "hlad", "žízeň", "koupel", "sprcha", "ručník", "mýdlo", "šampon", "zubní kartáček",
+            "pasta", "hřeben", "žiletka", "krém", "parfém", "oblečení", "šperk", "hodinky", "brýle", "peněženka",
+            "batoh", "kufr", "deštník", "věž", "sklep", "střecha", "podlaha", "stěna", "zeď", "strop",
+            "schodiště", "výtah", "chodba", "kuchyň", "ložnice", "obývací pokoj", "koupelna", "toaleta", "garáž", "balkon",
+            "terasa", "dvůr", "plot", "brána", "klika", "zámek", "zástrčka", "zásuvka", "vypínač", "pojistka",
+            "kabel", "drátek", "trubka", "ventil", "teploměr", "barometr", "kompas", "mapa", "glóbus", "teleskop",
+            "mikroskop", "slovník", "encyklopedie", "atlas", "kalendář", "diář", "kapitola", "odstavec", "věta", "slovo",
+            "písmeno", "zvuk", "melodie", "rytmus", "harmonie", "orchestr", "kytara", "piano", "housle", "flétna",
+            "buben", "trumpet", "saxofon", "koncert", "festival", "kino", "série", "epizoda", "žánr", "drama",
+            "komedie", "thriller", "akce", "horor", "sci-fi", "fantasy", "román", "detektivka", "beletrie", "nauka",
+            "poezie", "kritika", "recenze", "esej", "referát", "diplom", "atletika", "fotbal", "hokej", "basketbal",
+            "volejbal", "tenis", "plavání", "lyžování", "box", "judo", "karate", "šachy", "dáma", "monopoly",
+            "kostka", "figurka", "pravidlo", "bod", "výhra", "prohra", "doprava", "jízdné", "stanice", "nádraží",
+            "letiště", "přístav", "paluba", "křídlo", "motor", "kolo", "brzda", "světlo", "benzín", "nafta",
+            "elektřina", "baterie", "nabíječka", "kabelka", "batůžek", "penál", "sešit", "guma", "pravítko", "kružítko",
+            "úhel", "křivka", "rovina", "prostor", "rozměr", "délka", "šířka", "výška", "objem", "hmotnost",
+            "rychlost", "zrychlení", "síla", "tlak", "teplota", "energie", "magnet", "proud", "napětí", "odpor",
+            "obvod", "vlnění", "záření", "laser", "diopa", "čočka", "zrak", "sluch", "čich", "chuť",
+            "hmat", "příroda", "živočich", "rostlina", "houba", "řasa", "mech", "plod", "list", "kořen",
+            "stonek", "kůra", "dřevo", "pupen", "semeno", "pyl", "prach", "bláto", "špína", "hmyz",
+            "mravenec", "kobylka", "cvrlikot", "vážka", "vosa", "sršeň", "termity", "blecha", "klíště", "vši",
+            "šváb", "žížala", "stužka", "člun", "plachta", "kotva", "proužek", "tečka", "čepice", "šátek",
+            "ponožka", "tričko", "svetr", "bunda", "kalhoty", "sukně", "šortky", "pyžamo", "plášť", "uniforma",
+            "koruna", "žezlo", "trůn", "papež", "kardinál", "mnich", "jeptiška", "kazatel", "modlitba", "víra",
+            "naděje", "milost", "hřích", "peklo", "nebe", "anděl", "ďábel", "duch", "legenda", "mýtus",
+            "pohádka", "vtip", "ironie", "sarkasmus", "eufemismus", "metafora", "symbol", "znak", "překlad", "slovník",
+            "gramatika", "syntax", "fonetika", "dialekt", "akcent", "slang", "argot", "žargon", "terminologie", "pojem",
+            "definice", "kritérium", "hypotéza", "teorie", "model", "experiment", "pozorování", "analýza", "syntéza", "dedukce",
+            "indukce", "pravděpodobnost", "statistika", "trend", "norma", "úroveň", "stupnice", "index", "koeficient", "proměnná",
+            "konstanta", "derivace", "integrál", "algebra", "geometrie", "logika", "filantrop", "sociopat", "introvert", "extrovert",
+            "optimista", "pesimista", "realista", "idealista", "egoista", "altruista", "temperament", "osobnost", "identita", "sebevědomí",
+            "motivace", "disciplína", "zvyk", "rutina", "krize", "stres", "relaxace", "meditace", "jóga", "tanec",
+            "zpěv", "recitace", "diskuse", "debata", "propagace", "reklama", "marketing", "prodej", "nákup", "dodávka",
+            "zásoba", "poptávka", "nabídka", "cena", "sleva", "platba", "faktura", "účtenka", "daně", "clo",
+            "dotace", "půjčka", "hypotéka", "investice", "akcie", "dluhopis", "burza", "bankrot", "kalkulačka", "pokladna",
+            "terminál", "automat", "schránka", "trezor", "alarm", "zámek", "klíč", "mříž", "železobeton", "cihla",
+            "malta", "sádra", "omítka", "lešení", "jeřáb", "bagr", "traktor", "kombajn", "pluh", "sekačka",
+            "postřikovač", "hnojivo", "semena", "sklizeň", "úroda", "pole", "skleník", "vinice", "sad", "pastvina",
+            "mlýn", "pivovar", "palírna", "vinařství", "chov", "dojení", "porážka", "maso", "mléko", "vlna",
+            "kožešina", "kosti", "peří", "med", "vosk", "jed", "protijed", "injekce", "pilulka", "sirup",
+            "obvaz", "náplast", "teploměr", "stetoskop", "rentgen", "operace", "anestezie", "rehabilitace", "masáž", "fyzioterapie",
+            "dermatolog", "pediatr", "zubař", "chirurg", "veterinář", "farmaceut", "sestra", "sanitka", "vozík", "berle",
+            "protéza", "invalidita", "zdraví", "kondice", "dieta", "sport", "trenažér", "činka", "podložka", "dres",
+            "helma", "chránič", "souprava", "medaile", "pohár", "rekord", "olympiáda", "mistrovství", "liga", "zápas",
+            "trénink", "rozcvička", "strečink", "výživa", "kalorie", "protein", "vitamin", "minerál", "vláknina", "hydratace",
+            "tekutina", "šťáva", "koktejl", "káva", "čaj", "bylina", "kořen", "list", "květ", "bobule",
+            "ořech", "semínko", "obilí", "rýže", "těstoviny", "luštěniny", "zelenina", "ovoce", "houba", "maso",
+            "ryba", "drůbež", "vejce", "mléko", "sýr", "máslo", "olej", "tuk", "cukr", "sůl",
+            "koření", "ocet", "hořčice", "kečup", "majonéza", "omáčka", "polévka", "guláš", "rizoto", "pizza",
+            "salát", "sandwich", "toast", "palačinka", "dort", "zmrzlina", "bonbon", "čokoláda", "med", "džem",
+            "sirup", "cukroví", "sušenka", "rohlík", "chléb", "bageta", "celozrnný", "kvásek", "mouka", "kvasnice",
+            "voda", "máselnice", "pekárna", "cukrárna", "kavárna", "hospoda", "bar", "klub", "diskotéka", "koncert",
+            "galerie", "muzeum", "knihovna", "archiv", "divadlo", "opera", "balet", "filharmonie", "orchestr", "sbor",
+            "dirigent", "sólista", "herec", "kostým", "maska", "scéna", "světlo", "zvuk", "mikrofon", "kamera",
+            "projektor", "obrazovka", "plátno", "televize", "rádio", "noviny", "časopis", "reklama", "leták", "plakát",
+            "brožura", "katalog", "internet", "web", "aplikace", "software", "hardware", "síť", "server", "router",
+            "heslo", "uživatel", "profil", "zpráva", "email", "chat", "komentář", "příspěvek", "video", "fotka",
+            "zvuk", "podcast", "stream", "online", "offline", "virtuální", "realita", "simulace", "robot", "dron",
+            "senzor", "algoritmus", "program", "kód", "databáze", "zabezpečení", "šifrování", "hacker", "virus", "obrana",
+            "zbraň", "munice", "tank", "letadlo", "ponorka", "raketa", "satelit", "vesmír", "planeta", "měsíc",
+            "hvězda", "galaxie", "černá díra", "kometa", "asteroid", "mlhovina", "teleskop", "dalekohled", "astronomie", "geologie",
+            "meteorologie", "klima", "počasí", "teplota", "srážky", "vítr", "bouře", "tornádo", "tajfun", "zemětřesení",
+            "sopka", "tsunami", "lavina", "povodně", "sucho", "živel", "katastrofa", "prevence", "záchrana", "lékař",
+            "sestra", "hasič", "policista", "voják", "armáda", "zákon", "soud", "advokát", "žaloba", "trest",
+            "vězení", "pokuta", "svoboda", "spravedlnost", "demokracie", "republika", "monarchie", "diktatura", "prezident", "premiér",
+            "ministr", "parlament", "senát", "obec", "starosta", "rada", "volby", "hlas", "kandidát", "strana",
+            "koalice", "opozice", "propaganda", "ideologie", "nacionalismus", "globalizace", "kultura", "tradice", "zvyk", "náboženství",
+            "víra", "rituál", "svátek", "generace", "dětství", "mládí", "dospělost", "stáří", "rodina", "příbuzný",
+            "rodič", "dítě", "sourozenec", "manžel", "přítel", "soused", "kolega", "šéf", "podřízený", "zaměstnanec",
+            "profese", "kariéra", "plat", "prémie", "dovolená", "nemoc", "penze", "důchod", "bezpečnost", "zdraví",
+            "pojištění", "riziko", "nehoda", "úraz", "bolest", "utrpení", "léčba", "uzdravení", "pomoc", "podpora",
+            "štěstí", "radost", "smutek", "hněv", "strach", "úzkost", "naděje", "optimismus", "pesimismus", "humor",
+            "smích", "pláč", "křik", "šepot", "ticho", "hlas", "melodie", "píseň", "báseň", "román",
+            "povídka", "esej", "recenze", "kritika", "žánr", "autor", "čtenář", "publikace", "kniha", "časopis",
+            "noviny", "média", "internet", "televize", "rozhlas", "kamera", "objektiv", "blesk", "fotka", "video",
+            "film", "režie", "scénář", "herec", "kostým", "maska", "kulisa", "divadlo", "kino", "koncert",
+            "festival", "tanečník", "zpěvák", "hudebník", "orchestr", "buben", "kytara", "piano", "housle", "flétna",
+            "trumpet", "saxofon", "symfonie", "opera", "balet", "choreografie", "kresba", "malba", "socha", "grafika",
+            "architektura", "design", "styl", "barva", "tvar", "linie", "kompozice", "perspektiva", "stín", "světlo",
+            "muzeum", "galerie", "výstava", "aukce", "sbírka", "dílo", "umělec", "řemeslník", "truhlář", "kovář",
+            "sklář", "švec", "krejčí", "kuchař", "číšník", "prodavač", "pokladní", "řidič", "pilot", "průvodce",
+            "učitel", "student", "lékař", "právník", "programátor", "manažer", "účetní", "sekretářka", "technik", "opravář",
+            "instalatér", "elektrikář", "zedník", "malíř", "zahradník", "farmář", "rybář", "lovec", "voják", "policista",
+            "hasič", "záchranář", "sportovec", "trenér", "rozhodčí", "fanoušek", "stadion", "hřiště", "bazén", "hala",
+            "posilovna", "tělocvična", "kemp", "hotel", "ubytování", "restaurace", "kavárna", "pekárna", "obchod", "banka",
+            "pošta", "nemocnice", "škola", "kostel", "hrad", "zámek", "věž", "most", "ulice", "náměstí",
+            "park", "les", "řeka", "hora", "moře", "pláž", "poušť", "džungle", "prales", "ostrov",
+            "poloostrov", "kontinent", "země", "město", "vesnice", "hlavní město", "hraniční přechod", "celnice", "pas", "vízum",
+            "cestování", "letadlo", "vlak", "autobus", "auto", "kolo", "loď", "jachta", "kanoe", "kánoe",
+            "kajak", "raft", "surf", "lyže", "sáně", "bob", "skateboard", "koloběžka", "brusle", "pohyb",
+            "klid", "rychlost", "síla", "slabost", "energie", "únava", "odpočinek", "spánek", "hlad", "žízeň",
+            "koupel", "sprcha", "ručník", "mýdlo", "šampon", "zubní kartáček", "pasta", "hřeben", "žiletka", "krém",
+            "parfém", "oblečení", "šperk", "hodinky", "brýle", "peněženka", "batoh", "kufr", "deštník", "věž",
+            "sklep", "střecha", "podlaha", "stěna", "zeď", "strop", "schodiště", "výtah", "chodba", "kuchyň",
+            "ložnice", "obývací pokoj", "koupelna", "toaleta", "garáž", "balkon", "terasa", "dvůr", "plot", "brána",
+            "klika", "zámek", "zástrčka", "zásuvka", "vypínač", "pojistka", "kabel", "drátek", "trubka", "ventil",
+            "akvárium", "terárium", "klec", "bouda", "pelíšek", "vodítko", "obojek", "kšíry", "košík", "granule",
+            "konzerva", "hračka", "míč", "frisbee", "hlazení", "drbání", "vrnění", "štěkání", "mňoukání", "pískání",
+            "šustění", "bubnování", "tleskání", "dupání", "šlapání", "chůze", "běh", "skok", "pád", "let",
+            "plavba", "potápění", "šnorchl", "brýle", "ploutve", "maska", "kyslík", "vzduch", "tlak", "hloubka",
+            "výška", "svět", "galaxie", "vesmír", "planeta", "slunce", "měsíc", "hvězda", "kometa", "asteroid",
+            "mlhovina", "teleskop", "dalekohled", "satelit", "raketa", "kosmonaut", "astronaut", "kruh", "trojúhelník", "čtverec",
+            "obdélník", "elipsa", "spirála", "bod", "čára", "rovina", "prostor", "rozměr", "délka", "šířka",
+            "výška", "hmotnost", "objem", "čas", "rychlost", "energie", "síla", "tlak", "teplota", "záře",
+            "stín", "barva", "zvuk", "melodie", "rytmus", "harmonie", "tón", "šum", "hluk", "ticho",
+            "mlčení", "šeptání", "křik", "pláč", "smích", "úsměv", "pohled", "gesto", "mimika", "dotek",
+            "chlad", "teplo", "vlhkost", "sucho", "déšť", "sníh", "vítr", "bouře", "hrom", "blesk",
+            "mlha", "rosa", "led", "jíní", "kroupy", "mrak", "oblak", "nebe", "obzor", "západ",
+            "východ", "poledne", "půlnoc", "ráno", "večer", "den", "noc", "týden", "měsíc", "rok",
+            "století", "doba", "éra", "historie", "budoucnost", "minulost", "přítomnost", "věčnost", "okamžik", "chvíle",
+            "čekání", "spěch", "klid", "chaos", "pořádek", "zákon", "pravidlo", "smlouva", "slib", "přísaha",
+            "dohoda", "spor", "boj", "válka", "mír", "jednání", "diskuse", "debata", "hádka", "pomluva",
+            "intriga", "tajemství", "lež", "pravda", "otázka", "odpověď", "řešení", "problém", "úkol", "projekt",
+            "plán", "strategie", "taktika", "příprava", "realizace", "výsledek", "úspěch", "neúspěch", "zisk", "ztráta",
+            "cena", "sleva", "příplatek", "odměna", "pokuta", "dluh", "úvěr", "banka", "peněženka", "hotovost",
+            "karta", "terminál", "automat", "pokladna", "účet", "faktura", "paragon", "daň", "clo", "dotace",
+            "příjem", "výdaj", "rozpočet", "bilance", "ekonomie", "finance", "obchod", "marketing", "reklama", "propagace",
+            "noviny", "časopis", "kniha", "dopis", "email", "zpráva", "telefon", "internet", "web", "aplikace",
+            "software", "hardware", "počítač", "monitor", "klávesnice", "myš", "tiskárna", "skener", "router", "síť",
+            "kabel", "drátek", "baterie", "nabíječka", "akumulátor", "elektřina", "proud", "napětí", "odpor", "obvod",
+            "vypínač", "zásuvka", "pojistka", "žárovka", "svítilna", "svíčka", "oheň", "teplo", "chlad", "led",
+            "mrazák", "lednička", "sporák", "trouba", "mikrovlnka", "mixér", "varná konvice", "topinkovač", "fén", "holicí strojek",
+            "pračka", "sušička", "žehlička", "vysavač", "mop", "koště", "lopatka", "popelnice", "smetí", "odpad",
+            "úklid", "praní", "žehlení", "spaní", "probuzení", "snídaně", "oběd", "večeře", "dezert", "chléb",
+            "rohlík", "máslo", "sýr", "šunka", "vejce", "mléko", "jogurt", "ovoce", "zelenina", "brambora",
+            "mrkev", "cibule", "česnek", "jablko", "hruška", "banán", "pomeranč", "citrón", "víno", "pivo",
+            "limonáda", "káva", "čaj", "čokoláda", "zmrzlina", "dort", "bonbon", "noviny", "časopis", "reklama",
+            "kamera", "fotografie", "video", "zvuk", "mikrofon", "reproduktor", "sluchátka", "klávesnice", "myš", "monitor",
+            "tiskárna", "skener", "router", "internet", "heslo", "uživatel", "server", "program", "software", "hardware",
+            "data", "soubor", "složka", "disk", "paměť", "procesor", "algoritmus", "programátor", "vývojář", "manažer",
+            "sekretářka", "technik", "opravář", "instalatér", "elektrikář", "zedník", "malíř", "zahradník", "kuchař", "číšník",
+            "prodavač", "pokladní", "řidič", "pilot", "kapitán", "námořník", "astronaut", "pastýř", "farmář", "rybář",
+            "lovec", "válečník", "rytíř", "princezna", "král", "královna", "císař", "prezident", "premiér", "ministr",
+            "poslanec", "senátor", "starosta", "rada", "soudce", "právník", "notář", "policista", "hasič", "záchranář",
+            "pacient", "návštěvník", "turista", "cizinec", "soused", "rodák", "obyvatel", "historik", "archeolog", "geolog",
+            "biolog", "astronom", "sociolog", "psycholog", "filolog", "etnograf", "kartograf", "žurnalista", "redaktor", "kritik",
+            "autor", "spisovatel", "básník", "dramatik", "scénárista", "režisér", "herec", "zpěvák", "tanečník", "hudebník",
+            "sochař", "grafik", "fotograf", "designer", "inženýr", "mechanik", "technik", "robot", "laser", "radar",
+            "satelit", "teleskop", "mikroskop", "vakcína", "antibiotikum", "vitamin", "minerál", "kalorie", "protein", "tuk",
+            "cukr", "sůl", "koření", "omáčka", "polévka", "salát", "sendvič", "burger", "hranolky", "pizza",
+            "těstoviny", "rýže", "knedlík", "zelí", "párek", "klobása", "řízek", "omáčka", "guláš", "koláč",
+            "sušenka", "vafle", "palačinka", "med", "džem", "sirup", "zmrzlina", "žvýkačka", "cigareta", "alkohol",
+            "droga", "kázeň", "pravda", "lež", "náhoda", "osud", "štěstí", "neštěstí", "radost", "zájem",
+            "nuda", "vztek", "smích", "pláč", "pohyb", "klid", "rychlost", "síla", "slabost", "energie",
+            "únava", "odpočinek", "spánek", "hlad", "žízeň", "koupel", "sprcha", "ručník", "mýdlo", "šampon",
+            "zubní kartáček", "pasta", "hřeben", "žiletka", "krém", "parfém", "oblečení", "šperk", "hodinky", "brýle",
+            "peněženka", "batoh", "kufr", "deštník", "věž", "sklep", "střecha", "podlaha", "stěna", "zeď",
+            "strop", "schodiště", "výtah", "chodba", "kuchyň", "ložnice", "obývací pokoj", "koupelna", "toaleta", "garáž",
+            "balkon", "terasa", "dvůr", "plot", "brána", "klika", "zámek", "zástrčka", "zásuvka", "vypínač",
+            "letní", "zimní", "jarní", "podzimní", "denní", "noční", "ranní", "večerní", "včelka", "srnec",
+            "jezevec", "rosnička", "ledňáček", "kuna", "vydra", "bobr", "losos", "pstruh", "kapr", "sumec",
+            "žralok", "velryba", "delfín", "tučňák", "racek", "pelikán", "albatros", "holub", "vrabec", "sýkorka",
+            "datel", "sova", "orel", "jestřáb", "sup", "krkavec", "havran", "vrána", "sojka", "strakapoud",
+            "čáp", "volavka", "kachna", "husa", "labuť", "slepice", "kohout", "kuře", "krocan", "páv",
+            "žába", "ropucha", "mlok", "ještěrka", "želva", "had", "krokodýl", "pavouk", "škorpión", "stonožka",
+            "moucha", "komár", "včela", "vosa", "mravenec", "motýl", "čmelák", "vážka", "kobylka", "cvrček",
+            "housenka", "žížala", "šnek", "slimák", "ulita", "krunýř", "chlupy", "peří", "šupiny", "srst",
+            "ocas", "tělo", "hlava", "krk", "záda", "břicho", "hrudník", "končetina", "tlapka", "křídlo",
+            "ploutev", "zobák", "čelist", "zub", "dráp", "paroh", "roh", "kůže", "špička", "hrana",
+            "kruh", "spirála", "čtverec", "trojúhelník", "elipsa", "bod", "čára", "úhel", "oblouk", "průměr",
+            "poloměr", "rovina", "prostor", "rozměr", "délka", "šířka", "výška", "hloubka", "objem", "plocha",
+            "hmotnost", "váha", "rychlost", "zrychlení", "síla", "tlak", "teplota", "energie", "magnet", "proud",
+            "napětí", "odpor", "obvod", "vlnění", "záření", "světlo", "stín", "barva", "tón", "zvuk",
+            "melodie", "rytmus", "harmonie", "šum", "hluk", "ticho", "hlas", "šepot", "křik", "pláč",
+            "smích", "úsměv", "pohled", "gesto", "mimika", "dotek", "chlad", "teplo", "vlhkost", "sucho",
+            "déšť", "sníh", "vítr", "bouře", "hrom", "blesk", "mlha", "rosa", "led", "jíní",
+            "kroupy", "mrak", "oblak", "nebe", "obzor", "západ", "východ", "poledne", "půlnoc", "ráno",
+            "večer", "den", "noc", "týden", "měsíc", "rok", "století", "doba", "éra", "historie",
+            "budoucnost", "minulost", "přítomnost", "věčnost", "okamžik", "chvíle", "čekání", "spěch", "klid", "chaos",
+            "pořádek", "zákon", "pravidlo", "smlouva", "slib", "přísaha", "dohoda", "spor", "boj", "válka",
+            "mír", "jednání", "diskuse", "debata", "hádka", "pomluva", "intriga", "tajemství", "lež", "pravda",
+            "otázka", "odpověď", "řešení", "problém", "úkol", "projekt", "plán", "strategie", "taktika", "příprava",
+            "realizace", "výsledek", "úspěch", "neúspěch", "zisk", "ztráta", "cena", "sleva", "příplatek", "odměna",
+            "pokuta", "dluh", "úvěr", "banka", "peněženka", "hotovost", "karta", "terminál", "automat", "pokladna",
+            "účet", "faktura", "paragon", "daň", "clo", "dotace", "příjem", "výdaj", "rozpočet", "bilance",
+            "ekonomie", "finance", "obchod", "marketing", "reklama", "propagace", "noviny", "časopis", "kniha", "dopis",
+            "email", "zpráva", "telefon", "internet", "web", "aplikace", "software", "hardware", "počítač", "monitor",
+            "klávesnice", "myš", "tiskárna", "skener", "router", "síť", "kabel", "drátek", "baterie", "nabíječka",
+            "akumulátor", "elektřina", "proud", "napětí", "odpor", "obvod", "vypínač", "zásuvka", "pojistka", "žárovka",
+            "svítilna", "svíčka", "oheň", "teplo", "chlad", "led", "mrazák", "lednička", "sporák", "trouba",
+            "mikrovlnka", "mixér", "varná konvice", "topinkovač", "fén", "holicí strojek", "pračka", "sušička", "žehlička", "vysavač",
+            "mop", "koště", "lopatka", "popelnice", "smetí", "odpad", "úklid", "praní", "žehlení", "spaní",
+            "probuzení", "snídaně", "oběd", "večeře", "dezert", "chléb", "rohlík", "máslo", "sýr", "šunka",
+            "vejce", "mléko", "jogurt", "ovoce", "zelenina", "brambora", "mrkev", "cibule", "česnek", "jablko",
+            "hruška", "banán", "pomeranč", "citrón", "víno", "pivo", "limonáda", "káva", "čaj", "čokoláda",
+            "zmrzlina", "dort", "bonbon", "noviny", "časopis", "reklama", "kamera", "fotografie", "video", "zvuk",
+            "mikrofon", "reproduktor", "sluchátka", "klávesnice", "myš", "monitor", "tiskárna", "skener", "router", "internet",
+            "heslo", "uživatel", "server", "program", "software", "hardware", "data", "soubor", "složka", "disk",
+            "paměť", "procesor", "algoritmus", "programátor", "vývojář", "manažer", "sekretářka", "technik", "opravář", "instalatér",
+            "elektrikář", "zedník", "malíř", "zahradník", "kuchař", "číšník", "prodavač", "pokladní", "řidič", "pilot",
+            "kapitán", "námořník", "astronaut", "pastýř", "farmář", "rybář", "lovec", "válečník", "rytíř", "princezna",
+            "král", "královna", "císař", "prezident", "premiér", "ministr", "poslanec", "senátor", "starosta", "rada",
+            "soudce", "právník", "notář", "policista", "hasič", "záchranář", "pacient", "návštěvník", "turista", "cizinec",
+            "soused", "rodák", "obyvatel", "historik", "archeolog", "geolog", "biolog", "astronom", "sociolog", "psycholog",
+            "filolog", "etnograf", "kartograf", "žurnalista", "redaktor", "kritik", "autor", "spisovatel", "básník", "dramatik",
+            "scénárista", "režisér", "herec", "zpěvák", "tanečník", "hudebník", "sochař", "grafik", "fotograf", "designer",
+            "inženýr", "mechanik", "technik", "robot", "laser", "radar", "satelit", "teleskop", "mikroskop", "vakcína",
+            "antibiotikum", "vitamin", "minerál", "kalorie", "protein", "tuk", "cukr", "sůl", "koření", "omáčka",
+            "polévka", "salát", "sendvič", "burger", "hranolky", "pizza", "těstoviny", "rýže", "knedlík", "zelí",
+            "párek", "klobása", "řízek", "omáčka", "guláš", "koláč", "sušenka", "vafle", "palačinka", "med",
+            "džem", "sirup", "zmrzlina", "žvýkačka", "cigareta", "alkohol", "droga", "kázeň", "pravda", "lež",
+            "náhoda", "osud", "štěstí", "neštěstí", "radost", "zájem", "nuda", "vztek", "smích", "pláč",
+            "pohyb", "klid", "rychlost", "síla", "slabost", "energie", "únava", "odpočinek", "spánek", "hlad",
+            "žízeň", "koupel", "sprcha", "ručník", "mýdlo", "šampon", "zubní kartáček", "pasta", "hřeben", "žiletka",
+            "krém", "parfém", "oblečení", "šperk", "hodinky", "brýle", "peněženka", "batoh", "kufr", "deštník",
+            "věž", "sklep", "střecha", "podlaha", "stěna", "zeď", "strop", "schodiště", "výtah", "chodba",
+            "kuchyň", "ložnice", "obývací pokoj", "koupelna", "toaleta", "garáž", "balkon", "terasa", "dvůr", "plot",
+            "brána", "klika", "zámek", "zástrčka", "zásuvka", "vypínač", "pojistka", "kabel", "drátek", "trubka",
+            "ventil", "topení", "klimatizace", "ventilace", "vzduch", "plyn", "benzín", "nafta", "palivo", "motor",
+            "kolo", "brzda", "volant", "pedál", "sedadlo", "dveře", "okno", "zrcadlo", "světlo", "trouba",
+            "kamera", "objektiv", "blesk", "fotka", "video", "zvuk", "mikrofon", "reproduktor", "sluchátka", "anténa",
+            "obrazovka", "plátno", "projektor", "televize", "rádio", "noviny", "časopis", "kniha", "dopis", "email",
+            "zpráva", "telefon", "internet", "web", "aplikace", "software", "hardware", "počítač", "monitor", "klávesnice",
+            "myš", "tiskárna", "skener", "router", "síť", "kabel", "drátek", "baterie", "nabíječka", "akumulátor",
+            "elektřina", "proud", "napětí", "odpor", "obvod", "vypínač", "zásuvka", "pojistka", "žárovka", "svítilna"
+        ];
+
+        // --- HERNÍ STAV ---
+        let players = [
+            { id: 1, name: "Hráč 1" },
+            { id: 2, name: "Hráč 2" },
+            { id: 3, name: "Hráč 3" }
+        ];
+        let currentWord = "";
+        let imposterId = null;
+        let currentPlayerIndex = 0; // Kdo je aktuálně na řadě s otáčením karty (zobrazuje se pouze jeho karta)
+        let isGameStarted = false;
+
+        const playersContainer = document.getElementById('players-container');
+        const playerCountDisplay = document.getElementById('player-count-display');
+        const gameStatus = document.getElementById('game-status');
+        const nextPlayerBtn = document.getElementById('next-player-btn');
+
+        // --- LOGIKA HRY ---
+
+        function updatePlayerCountDisplay() {
+            playerCountDisplay.textContent = `${players.length} Hráč${players.length > 4 ? 'ů' : (players.length > 1 ? 'i' : '')}`;
+        }
+
+        function newRound() {
+            if (players.length < 3) {
+                console.error('Pro spuštění hry jsou potřeba minimálně 3 hráči.');
+                updateGameStatus('CHYBA: Pro spuštění hry jsou potřeba minimálně 3 hráči.');
+                return;
+            }
+
+            // 1. Vyber náhodné slovo
+            const randomIndex = Math.floor(Math.random() * CZECH_NOUNS.length);
+            currentWord = CZECH_NOUNS[randomIndex].toUpperCase();
+
+            // 2. Vyber náhodného Impostera
+            const randomImposterIndex = Math.floor(Math.random() * players.length);
+            imposterId = players[randomImposterIndex].id;
+
+            // 3. Resetuj stav
+            currentPlayerIndex = 0;
+            isGameStarted = true;
+
+            // 4. Aktualizuj UI - Povolí tlačítko "Další hráč"
+            nextPlayerBtn.disabled = false;
+            nextPlayerBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            
+            // 5. Vykresli kartu prvního hráče
+            renderPlayers();
+        }
+
+        function renderPlayers() {
+            playersContainer.innerHTML = ''; // Vyčistí staré karty
+            updatePlayerCountDisplay();
+
+            if (!isGameStarted) {
+                 // Počáteční stav: zobraz placeholder
+                 updateGameStatus(`Vítejte! Nastavte počet hráčů a spusťte Nové kolo.`);
+                 playersContainer.innerHTML = `
+                    <div class="p-8 rounded-xl shadow-2xl bg-gray-800 text-center w-full max-w-sm">
+                        <h2 class="text-3xl font-bold mb-4 text-indigo-400">Připraveno ke hře</h2>
+                        <p class="text-xl text-gray-300">Aktuální počet hráčů: ${players.length}</p>
+                        <p class="mt-4 text-gray-400">Pro zobrazení první karty stiskněte "Nové kolo".</p>
+                    </div>
+                 `;
+                 return;
+            }
+
+            // Zobrazuje se POUZE karta aktuálního hráče
+            if (players.length === 0) return; 
+
+            const player = players[currentPlayerIndex];
+            
+            // Urči obsah karty
+            let roleText = (player.id === imposterId) ? "IMPOSTER" : currentWord;
+            let roleClass = (player.id === imposterId) ? "text-red-500" : "text-green-400";
+            let cardColor = "bg-indigo-700 ring-4 ring-yellow-400"; // Vždy zvýrazněná, protože je jediná
+
+            const cardHtml = `
+                <div id="player-card-${player.id}"
+                     class="player-card p-6 rounded-xl shadow-2xl transition duration-300 ${cardColor} w-full max-w-sm">
+                    
+                    <h2 class="text-3xl font-extrabold mb-4 text-yellow-300">Jsi na řadě!</h2>
+                    <h3 class="text-xl font-bold mb-4">${player.name}</h3>
+                    
+                    <div class="card-reveal border-2 border-dashed border-gray-400 rounded-lg p-6 cursor-pointer"
+                         data-player-id="${player.id}"
+                         onmousedown="revealRole(event)"
+                         onmouseup="hideRole(event)"
+                         ontouchstart="revealRole(event)"
+                         ontouchend="hideRole(event)">
+                        
+                        <div class="hidden-word ${roleClass}">
+                            ${roleText}
+                        </div>
+
+                        <div class="unrevealed-label text-gray-300 font-semibold text-xl transition-opacity duration-200">
+                            DRŽ PRO ZOBRAZENÍ ROLE
+                        </div>
+                    </div>
+                </div>
+            `;
+            playersContainer.innerHTML = cardHtml;
+            updateGameStatus(`Hráč ${currentPlayerIndex + 1}/${players.length}: ${player.name} si otáčí kartu.`);
+        }
+
+        function revealRole(event) {
+            if (!isGameStarted) return;
+            const cardRevealElement = event.currentTarget;
+            cardRevealElement.classList.add('revealed');
+        }
+
+        function hideRole(event) {
+            if (!isGameStarted) return;
+            const cardRevealElement = event.currentTarget;
+            cardRevealElement.classList.remove('revealed');
+        }
+
+        function addPlayer() {
+            if (players.length >= 15) return; // Limit pro přehlednost
+            const newId = Math.max(...players.map(p => p.id), 0) + 1;
+            players.push({ id: newId, name: `Hráč ${newId}` });
+            // Po přidání hráče vždy restartujeme kolo
+            newRound(); 
+        }
+
+        function removePlayer() {
+            if (players.length <= 3) return; // Minimálně 3 hráči
+            players.pop();
+            // Po odebrání hráče vždy restartujeme kolo
+            newRound(); 
+        }
+
+        function nextPlayer() {
+            if (!isGameStarted) {
+                updateGameStatus("Nejprve spusťte Nové kolo.");
+                return;
+            }
+
+            // Kontrola, jestli je to poslední hráč
+            if (currentPlayerIndex === players.length - 1) {
+                // Poslední hráč skončil. Přepnout do fáze diskuse.
+                currentPlayerIndex = 0; // Vrátíme se na nulu, ale už se nebude zobrazovat
+                nextPlayerBtn.disabled = true;
+                nextPlayerBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                
+                // Zobrazíme finální stav, ať se hráči mohou dívat
+                playersContainer.innerHTML = `
+                    <div class="p-8 rounded-xl shadow-2xl bg-green-900/40 border border-green-500 text-center w-full max-w-sm">
+                        <h2 class="text-3xl font-extrabold mb-4 text-green-300">ROLE ZKONTROLOVÁNY</h2>
+                        <p class="text-xl text-gray-300">Všichni hráči si zkontrolovali své role.</p>
+                        <p class="mt-4 text-xl font-bold text-yellow-300">ZAČNĚTE DISKUSI!</p>
+                    </div>
+                `;
+                updateGameStatus("Všichni hráči si zkontrolovali role. Je čas na diskusi a hlasování.");
+                return;
+            }
+
+            // Přesun na dalšího hráče
+            currentPlayerIndex = (currentPlayerIndex + 1); 
+            renderPlayers();
+        }
+
+        function updateGameStatus(message) {
+            gameStatus.textContent = message;
+        }
+
+        // --- INICIALIZACE A LISTENERY ---
+        document.addEventListener('DOMContentLoaded', () => {
+            renderPlayers(); // Vykreslí počáteční stav
+            updatePlayerCountDisplay();
+
+            document.getElementById('new-round-btn').addEventListener('click', newRound);
+            document.getElementById('add-player-btn').addEventListener('click', addPlayer);
+            document.getElementById('remove-player-btn').addEventListener('click', removePlayer);
+            document.getElementById('next-player-btn').addEventListener('click', nextPlayer);
+        });
+
+    </script>
+
+</body>
+</html>
